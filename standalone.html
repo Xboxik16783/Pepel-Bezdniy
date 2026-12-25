@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="ru">
+<head>
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
@@ -1276,7 +1277,33 @@ main:has(.scenery) .scenery {
     transition: none !important;
   }
 }
+/* Telegram supplies system and content insets separately. */
+html.miniapp body > :is(#scene,#labels,#hud,#screen,#loading) {
+  inset: var(--ash-top) auto auto var(--ash-left);
+  width: var(--ash-width);
+  height: var(--ash-height);
+}
+html.miniapp #screen { padding: 14px; }
+html.miniapp #hud { --base: 9px; }
+html.miniapp #bars { top: 6px; }
+html.miniapp #toast { top: calc(var(--ash-top) + var(--ash-height) * .17); }
+html.miniapp #hud,html.miniapp #scene { overscroll-behavior: none; }
+@media (orientation:landscape) and (max-height:480px) {
+  html.miniapp #hud { --base: 4px; }
+}
+
 </style>
+  <script>
+    // Keep file:// and ordinary browser sessions independent from Telegram.
+    if (location.protocol === "https:" && /(?:^|[?#&])tgWebApp(?:Platform|Version|Data)=/.test(location.hash)) {
+      const sdk = document.createElement("script");
+      sdk.src = "https://telegram.org/js/telegram-web-app.js?65";
+      sdk.async = true;
+      sdk.onload = () => window.dispatchEvent(new Event("ash-sdk-ready"));
+      document.head.append(sdk);
+    }
+  </script>
+  </head>
   <body>
     <img hidden id="stone" />
     <script>
@@ -5596,7 +5623,7 @@ function journal() {
       p.log.map((v) => "<p>" + v + "</p>").join("") +
       "<h3>Достижения</h3>" +
       p.awards.join(" · ") +
-      "<p>Контракты в любой области повторяются. За победу без зелий и босса быстрее 60 с дают по 12 монет.</p><p>Левый стик / WASD · J серия · H тяжёлый · F парирование · пробел рывок · K огонь · L лёд · E действие · Q/R зелья · Esc пауза.</p>",
+      "<p>Контракты в любой области повторяются. За победу без зелий и босса быстрее 60 с дают по 12 монет.</p>" + (touchControls ? "" : "<p>Левый стик / WASD · J серия · H тяжёлый · F парирование · пробел рывок · K огонь · L лёд · E действие · Q/R зелья · Esc пауза.</p>"),
     home,
   );
 }
@@ -6901,8 +6928,8 @@ function setQuality(q) {
   roomID = null;
 }
 function resize() {
-  W = innerWidth;
-  H = innerHeight;
+  W = window.ashViewport?.width || innerWidth;
+  H = window.ashViewport?.height || innerHeight;
   if (!renderer) {
     labels.width = W;
     labels.height = H;
@@ -7550,7 +7577,7 @@ function render(t) {
   court.getObjectByName("Portal").material.opacity = run.clear ? 0.9 : 0.12;
   if (chest || run.clear) {
     let a = chest ? box : gate;
-    caption(chest ? "◆  E" : "↑  ВЫХОД", ...project(a.x, 52, a.y), "#ffe898");
+    caption(chest ? (touchControls ? "◆" : "◆  E") : "↑  ВЫХОД", ...project(a.x, 52, a.y), "#ffe898");
   }
   renderer.render(world, cam);
 }
@@ -7998,7 +8025,7 @@ function simpleScene() {
   }
   if (chest || run.clear)
     caption(
-      chest ? "◆ E" : "↑ E",
+      chest ? (touchControls ? "◆" : "◆ E") : (touchControls ? "↑" : "↑ E"),
       ...simplePoint(chest ? box : gate),
       "#ffd88b",
     );
@@ -8679,6 +8706,72 @@ function siegeEnd(win, cause) {
 
 </script>
     <script>
+// Telegram is a presentation layer only. Do not store or forward launch data.
+(() => {
+  let attached = false;
+  function attach() {
+    const app = window.Telegram?.WebApp;
+    if (attached || !app || app.platform === 'unknown') return;
+    attached = true;
+    const root = document.documentElement;
+    const has = version => app.isVersionAtLeast?.(version);
+    const call = fn => { try { fn(); } catch {} };
+    let frame, lastSize = '', lastMode = '', ready = false;
+    function layout() {
+      const inset = side => Math.max(0, Number(app.safeAreaInset?.[side]) || 0)
+        + Math.max(0, Number(app.contentSafeAreaInset?.[side]) || 0);
+      const left = inset('left'), top = inset('top');
+      const width = Math.max(1, Math.floor(innerWidth - left - inset('right')));
+      const height = Math.max(1, Math.floor((app.viewportStableHeight || innerHeight) - top - inset('bottom')));
+      const signature = [top, left, width, height].join();
+      if (lastSize === signature) return;
+      lastSize = signature;
+      window.ashViewport = { width, height };
+      root.classList.add('miniapp');
+      for (const [name, value] of Object.entries({top, left, width, height}))
+        root.style.setProperty('--ash-' + name, value + 'px');
+      if (typeof resize === 'function') resize();
+    }
+    function schedule() { cancelAnimationFrame(frame); frame = requestAnimationFrame(layout); }
+    function sync() {
+      const page = screenUI.dataset.page;
+      if (!page || page === lastMode) return;
+      lastMode = page;
+      if (!ready) {ready = true; call(() => app.ready());}
+      if (has('6.1')) call(() => {
+        if (typeof back === 'function' || page === 'Пауза') app.BackButton.show();
+        else app.BackButton.hide();
+      });
+      if (has('6.2')) call(() => {
+        if (run && !['Победа','Поражение'].includes(page)) app.enableClosingConfirmation();
+        else app.disableClosingConfirmation();
+      });
+    }
+    new MutationObserver(sync).observe(screenUI, {attributes:true, attributeFilter:['data-page']});
+    if (has('6.1')) call(() => app.BackButton.onClick(() => {
+      if (mode === 'Пауза') play();
+      else if (typeof back === 'function') back();
+    }));
+    if (has('6.9')) call(() => app.setHeaderColor('#100e12'));
+    if (has('6.1')) call(() => app.setBackgroundColor('#09090c'));
+    if (has('7.7')) call(() => app.disableVerticalSwipes());
+    call(() => app.onEvent('viewportChanged', e => { if (e?.isStateStable !== false) schedule(); }));
+    if (has('8.0')) {
+      for (const event of ['safeAreaChanged','contentSafeAreaChanged','activated'])
+        call(() => app.onEvent(event,schedule));
+      call(() => app.onEvent('deactivated',()=>{if(mode==='fight')pause();}));
+    }
+    window.addEventListener('resize', schedule);
+    call(() => app.expand());
+    layout();
+    sync();
+  }
+  window.addEventListener('ash-sdk-ready', attach, {once:true});
+  attach();
+})();
+
+</script>
+    <script>
 let keys = {},
   stick = { x: 0, y: 0 },
   stickId,
@@ -8696,6 +8789,11 @@ function direction() {
     l = Math.max(1, Math.hypot(x, y));
   return { x: x / l, y: y / l };
 }
+// Landscape phones and Telegram WebViews can report desktop-sized windows.
+const touchControls = navigator.maxTouchPoints > 0 ||
+  matchMedia("(pointer: coarse)").matches ||
+  /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  /tgWebAppPlatform=(android|ios)/i.test(location.hash);
 const tips = [
   "Двигайтесь стиком или WASD. Коснитесь подсказки, чтобы закрыть.",
   "Удерживайте меч / J рядом с врагом. Нажмите врага для выбора.",
@@ -8717,7 +8815,7 @@ function play() {
   screenUI.innerHTML = "";
   back = pause;
   hud.innerHTML =
-    '<div id="bars"></div><button id="pause" aria-label="Пауза">Ⅱ</button><button id="tip"></button><div id="stick"><i></i></div>';
+    '<div id="bars"></div><button id="pause" aria-label="Пауза">Ⅱ</button>'+(touchControls?'':'<button id="tip"></button>')+'<div id="stick"><i></i></div>';
   let layout = [
     ["j", "Удар", 1, 1, 0],
     [" ", "Рывок", 3, 0, 0],
@@ -8732,6 +8830,7 @@ function play() {
   for (let [key, name, id, x, y] of layout) {
     let b = document.createElement("button");
     b.className = "key";
+    if(key==="q"||key==="r") b.setAttribute("aria-label",key==="q"?"Зелье здоровья":"Зелье энергии");
     b.id = "key" + (key === " " ? "space" : key);
     b.innerHTML = icon(id) + name + "<em></em>";
     b.style.cssText =
@@ -8765,7 +8864,7 @@ function play() {
     hud.append(b);
   }
   $("pause").onclick = pause;
-  $("tip").onclick = () => {
+  if (!touchControls) $("tip").onclick = () => {
     p.tips++;
     tip();
   };
@@ -8804,9 +8903,9 @@ function updateHUD() {
       ? "Выход"
       : "Цель";
   let goal = chest
-    ? "◆ Объект · E"
+    ? (touchControls ? "◆ Объект" : "◆ Объект · E")
     : r.clear
-      ? "↑ К воротам · E"
+      ? (touchControls ? "↑ К воротам" : "↑ К воротам · E")
       : foes.some((a) => a.k === 7)
         ? "Разбейте печати"
         : "Уничтожьте врагов";
@@ -8862,10 +8961,10 @@ function updateHUD() {
     ["l", "l"],
   ])
     $("key" + id).lastChild.textContent = h[k] > 0 ? h[k].toFixed(1) : "";
-  $("keyq").childNodes[1].nodeValue = "Q " + p.pots[0];
-  $("keyr").childNodes[1].nodeValue = "R " + p.pots[1];
+  $("keyq").childNodes[1].nodeValue = (touchControls ? "× " : "Q ") + p.pots[0];
+  $("keyr").childNodes[1].nodeValue = (touchControls ? "× " : "R ") + p.pots[1];
   if (
-    p.tips < 6 &&
+    !touchControls && p.tips < 6 &&
     [
       Math.hypot(h.x, h.y - 115) > 35,
       r.combo > 0,
@@ -8881,7 +8980,9 @@ function updateHUD() {
 }
 canvas.onpointerdown = (e) => {
   if (mode !== "fight") return;
-  target = !renderer ? simplePick(e) : pickEnemy(e.clientX, e.clientY);
+  const bounds=e.currentTarget.getBoundingClientRect();
+  const x=e.clientX-bounds.left, y=e.clientY-bounds.top;
+  target = !renderer ? simplePick({clientX:x,clientY:y}) : pickEnemy(x,y);
 };
 function key(e) {
   return (

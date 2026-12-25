@@ -41,8 +41,8 @@ function setQuality(q) {
   roomID = null;
 }
 function resize() {
-  W = innerWidth;
-  H = innerHeight;
+  W = window.ashViewport?.width || innerWidth;
+  H = window.ashViewport?.height || innerHeight;
   if (!renderer) {
     labels.width = W;
     labels.height = H;
@@ -690,7 +690,7 @@ function render(t) {
   court.getObjectByName("Portal").material.opacity = run.clear ? 0.9 : 0.12;
   if (chest || run.clear) {
     let a = chest ? box : gate;
-    caption(chest ? "◆  E" : "↑  ВЫХОД", ...project(a.x, 52, a.y), "#ffe898");
+    caption(chest ? (touchControls ? "◆" : "◆  E") : "↑  ВЫХОД", ...project(a.x, 52, a.y), "#ffe898");
   }
   renderer.render(world, cam);
 }

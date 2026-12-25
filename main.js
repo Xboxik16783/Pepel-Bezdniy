@@ -15,6 +15,11 @@ function direction() {
     l = Math.max(1, Math.hypot(x, y));
   return { x: x / l, y: y / l };
 }
+// Landscape phones and Telegram WebViews can report desktop-sized windows.
+const touchControls = navigator.maxTouchPoints > 0 ||
+  matchMedia("(pointer: coarse)").matches ||
+  /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  /tgWebAppPlatform=(android|ios)/i.test(location.hash);
 const tips = [
   "Двигайтесь стиком или WASD. Коснитесь подсказки, чтобы закрыть.",
   "Удерживайте меч / J рядом с врагом. Нажмите врага для выбора.",
@@ -36,7 +41,7 @@ function play() {
   screenUI.innerHTML = "";
   back = pause;
   hud.innerHTML =
-    '<div id="bars"></div><button id="pause" aria-label="Пауза">Ⅱ</button><button id="tip"></button><div id="stick"><i></i></div>';
+    '<div id="bars"></div><button id="pause" aria-label="Пауза">Ⅱ</button>'+(touchControls?'':'<button id="tip"></button>')+'<div id="stick"><i></i></div>';
   let layout = [
     ["j", "Удар", 1, 1, 0],
     [" ", "Рывок", 3, 0, 0],
@@ -51,6 +56,7 @@ function play() {
   for (let [key, name, id, x, y] of layout) {
     let b = document.createElement("button");
     b.className = "key";
+    if(key==="q"||key==="r") b.setAttribute("aria-label",key==="q"?"Зелье здоровья":"Зелье энергии");
     b.id = "key" + (key === " " ? "space" : key);
     b.innerHTML = icon(id) + name + "<em></em>";
     b.style.cssText =
@@ -84,7 +90,7 @@ function play() {
     hud.append(b);
   }
   $("pause").onclick = pause;
-  $("tip").onclick = () => {
+  if (!touchControls) $("tip").onclick = () => {
     p.tips++;
     tip();
   };
@@ -123,9 +129,9 @@ function updateHUD() {
       ? "Выход"
       : "Цель";
   let goal = chest
-    ? "◆ Объект · E"
+    ? (touchControls ? "◆ Объект" : "◆ Объект · E")
     : r.clear
-      ? "↑ К воротам · E"
+      ? (touchControls ? "↑ К воротам" : "↑ К воротам · E")
       : foes.some((a) => a.k === 7)
         ? "Разбейте печати"
         : "Уничтожьте врагов";
@@ -181,10 +187,10 @@ function updateHUD() {
     ["l", "l"],
   ])
     $("key" + id).lastChild.textContent = h[k] > 0 ? h[k].toFixed(1) : "";
-  $("keyq").childNodes[1].nodeValue = "Q " + p.pots[0];
-  $("keyr").childNodes[1].nodeValue = "R " + p.pots[1];
+  $("keyq").childNodes[1].nodeValue = (touchControls ? "× " : "Q ") + p.pots[0];
+  $("keyr").childNodes[1].nodeValue = (touchControls ? "× " : "R ") + p.pots[1];
   if (
-    p.tips < 6 &&
+    !touchControls && p.tips < 6 &&
     [
       Math.hypot(h.x, h.y - 115) > 35,
       r.combo > 0,
@@ -200,7 +206,9 @@ function updateHUD() {
 }
 canvas.onpointerdown = (e) => {
   if (mode !== "fight") return;
-  target = !renderer ? simplePick(e) : pickEnemy(e.clientX, e.clientY);
+  const bounds=e.currentTarget.getBoundingClientRect();
+  const x=e.clientX-bounds.left, y=e.clientY-bounds.top;
+  target = !renderer ? simplePick({clientX:x,clientY:y}) : pickEnemy(x,y);
 };
 function key(e) {
   return (

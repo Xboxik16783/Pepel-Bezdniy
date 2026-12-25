@@ -1269,3 +1269,18 @@ main:has(.scenery) .scenery {
     transition: none !important;
   }
 }
+/* Telegram supplies system and content insets separately. */
+html.miniapp body > :is(#scene,#labels,#hud,#screen,#loading) {
+  inset: var(--ash-top) auto auto var(--ash-left);
+  width: var(--ash-width);
+  height: var(--ash-height);
+}
+html.miniapp #screen { padding: 14px; }
+html.miniapp #hud { --base: 9px; }
+html.miniapp #bars { top: 6px; }
+html.miniapp #toast { top: calc(var(--ash-top) + var(--ash-height) * .17); }
+html.miniapp #hud,html.miniapp #scene { overscroll-behavior: none; }
+@media (orientation:landscape) and (max-height:480px) {
+  html.miniapp #hud { --base: 4px; }
+}
+

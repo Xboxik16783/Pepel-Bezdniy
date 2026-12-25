@@ -439,7 +439,7 @@ function simpleScene() {
   }
   if (chest || run.clear)
     caption(
-      chest ? "◆ E" : "↑ E",
+      chest ? (touchControls ? "◆" : "◆ E") : (touchControls ? "↑" : "↑ E"),
       ...simplePoint(chest ? box : gate),
       "#ffd88b",
     );

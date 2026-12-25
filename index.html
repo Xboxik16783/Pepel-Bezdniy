@@ -1,11 +1,23 @@
 <!doctype html>
 <html lang="ru">
+<head>
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
   /><title>Пепел Бездны</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./style.css" />
+  <script>
+    // Keep file:// and ordinary browser sessions independent from Telegram.
+    if (location.protocol === "https:" && /(?:^|[?#&])tgWebApp(?:Platform|Version|Data)=/.test(location.hash)) {
+      const sdk = document.createElement("script");
+      sdk.src = "https://telegram.org/js/telegram-web-app.js?65";
+      sdk.async = true;
+      sdk.onload = () => window.dispatchEvent(new Event("ash-sdk-ready"));
+      document.head.append(sdk);
+    }
+  </script>
+  </head>
   <body>
     <img hidden id="stone" />
     <script src="./slate.js"></script>
@@ -25,6 +37,7 @@
     <script src="./studio.js"></script>
     <script src="./systems.js"></script>
     <script src="./trials.js"></script>
+    <script src="./miniapp.js"></script>
     <script src="./main.js"></script>
   </body>
 </html>
